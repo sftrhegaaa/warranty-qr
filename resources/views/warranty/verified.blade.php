@@ -49,8 +49,21 @@
                         <li>The warranty period for original single-color lights (Red / Blue / White) is valid for 6 (six) months from the date of purchase.</li>
                         <li>The warranty applies only if all required data is filled in completely.</li>
                         <li>Attach the purchase receipt with the shop date and stamp.</li>
+                        
+                    </ol>
+                    <h5 class="fw-bold text-center mb-3">WARRANTY DOES NOT APPLY IF</h5>
+                    <ol class="small text-start">
                         <li>Warranty is void if damage occurs due to installation errors by the user.</li>
                         <li>Warranty is void if cable cutting or splicing is done incorrectly.</li>
+                        <li>Warranty does not apply if the product is damaged as a result of an accident.</li>
+                    </ol>
+                    <h5 class="fw-bold text-center mb-3">WARRANTY COVERS</h5>
+
+
+                    <ol class="small text-start">
+                        <li>Condensation inside the lamp.</li>
+                        <li>Lamp malfunction or error.</li>
+                        <li>Lamp failure (not working).</li>
                     </ol>
 
                     {{-- LOGO UNDER TERMS --}}
