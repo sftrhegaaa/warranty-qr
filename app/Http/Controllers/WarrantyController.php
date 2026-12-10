@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\ProdukQrLog;
 use App\Models\Warranty;
+use Illuminate\Support\Facades\DB;
 
 class WarrantyController extends Controller
 {
@@ -36,6 +37,11 @@ class WarrantyController extends Controller
 
         $produk = ProdukQrLog::where('kode_barang', $kode)->firstOrFail();
 
+        // QR sudah pernah didaftarkan → jangan simpan lagi
+        if ($produk->warranties()->exists()) {
+            return redirect()->route('warranty.verified', $produk->kode_barang);
+        }
+
         $request->validate([
             'nama'          => 'required|string',
             'email'         => 'required|email',
@@ -50,26 +56,36 @@ class WarrantyController extends Controller
             'address'       => 'required_if:country_code,ID|nullable|string',
         ]);
 
-        $file = $request->file('nota');
-        $filename = uniqid().'.'.$file->getClientOriginalExtension();
-        $file->move(public_path('storage/nota'), $filename);
+        // Kunci baris produk supaya 2 request bersamaan (mis. klik submit 2x)
+        // tidak sama-sama lolos cek dan menyimpan warranty ganda
+        DB::transaction(function () use ($request, $produk) {
+            ProdukQrLog::whereKey($produk->id)->lockForUpdate()->first();
 
-        Warranty::create([
-            'produk_qr_log_id' => $produk->id,
-            'nama'             => $request->nama,
-            'email'            => $request->email,
-            'tanggal_lahir'    => $request->tanggal_lahir,
-            'gender'           => $request->gender,
-            'country_code' => $request->country_code,
-            'province'     => $request->province,
-            'city'         => $request->city,
-            'district'     => $request->district,
-            'village'      => $request->village,
-            'address'      => $request->address,
-            'state'        => $request->state,
-            'global_city'  => $request->global_city,
-            'nota'    => $filename,
+            if (Warranty::where('produk_qr_log_id', $produk->id)->exists()) {
+                return;
+            }
+
+            $file = $request->file('nota');
+            $filename = uniqid().'.'.$file->getClientOriginalExtension();
+            $file->move(public_path('storage/nota'), $filename);
+
+            Warranty::create([
+                'produk_qr_log_id' => $produk->id,
+                'nama'             => $request->nama,
+                'email'            => $request->email,
+                'tanggal_lahir'    => $request->tanggal_lahir,
+                'gender'           => $request->gender,
+                'country_code' => $request->country_code,
+                'province'     => $request->province,
+                'city'         => $request->city,
+                'district'     => $request->district,
+                'village'      => $request->village,
+                'address'      => $request->address,
+                'state'        => $request->state,
+                'global_city'  => $request->global_city,
+                'nota'    => $filename,
             ]);
+        });
 
 
 
