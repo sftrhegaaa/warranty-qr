@@ -8,6 +8,7 @@ use App\Http\Controllers\WarrantyController;
 use App\Http\Controllers\CountryController;
 
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ProdukQrController;
 use App\Http\Controllers\Admin\HistoryWarrantyController;
 use App\Http\Controllers\Admin\HistoryUserController;
@@ -25,8 +26,7 @@ use Illuminate\Support\Facades\Http;
 // Route::get('/dashboard', function () {
 //     return view('dashboard');
 // })->middleware(['auth', 'verified'])->name('dashboard');
-Route::get('/admin', function () {
-    return redirect()->route('admin.users'); })->middleware(['auth'])->name('dashboard');
+Route::get('/admin', [DashboardController::class, 'index'])->middleware(['auth'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

@@ -90,7 +90,8 @@
                     </div>
                     @endif
                     {{-- FORM --}}
-                    <form method="POST" action="{{ route('warranty.store', $produk->kode_barang) }}" enctype="multipart/form-data">
+                    <form method="POST" action="{{ route('warranty.store', $produk->kode_barang) }}" enctype="multipart/form-data"
+                        onsubmit="const b = this.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Processing...';">
                         @csrf
 
                         <div class="mb-3">

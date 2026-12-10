@@ -32,12 +32,7 @@ class HistoryWarrantyController extends Controller
         ->addColumn('expired_at', function ($w) {
             if (!$w->created_at) return '-';
 
-            $bulan = $this->getGaransiBulan($w);
- 
-            return $w->created_at
-                ->copy()
-                ->addMonths($bulan)
-                ->format('d M Y');
+            return $w->expiredAt()->format('d M Y');
 
 
         })
@@ -46,11 +41,7 @@ class HistoryWarrantyController extends Controller
                 return '<span class="badge bg-secondary">UNKNOWN</span>';
             }
 
-            // $expired = $w->created_at->copy()->addMonths(6);
-            $bulan = $this->getGaransiBulan($w);
-            $expired = $w->created_at->copy()->addMonths($bulan);
-
-            return now()->lte($expired)
+            return $w->isActive()
                 ? '<span class="badge bg-success">ACTIVE</span>'
                 : '<span class="badge bg-danger">EXPIRED</span>';
         })
@@ -58,25 +49,6 @@ class HistoryWarrantyController extends Controller
         ->make(true);
     }
 
-    
-private function getGaransiBulan($warranty)
-{
-    $produk = $warranty->produk;
-
-    if (!$produk) {
-        return 6;
-    }
-
-    // Ambil garansi fleksibel dari produk QR
-    if ($produk->garansi_bulan !== null) {
-        return (int) $produk->garansi_bulan;
-    }
-
-    // Fallback untuk data lama
-    $kode = strtoupper($produk->kode_barang ?? '');
-
-    return str_contains($kode, 'RGB') ? 3 : 6;
-}
 
 
 }
