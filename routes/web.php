@@ -26,8 +26,7 @@ use Illuminate\Support\Facades\Http;
 //     return view('dashboard');
 // })->middleware(['auth', 'verified'])->name('dashboard');
 Route::get('/admin', function () {
-    return redirect()->route('admin.users');
-})->middleware(['auth'])->name('dashboard');
+    return redirect()->route('admin.users'); })->middleware(['auth'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -55,6 +54,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::put('/produk-qr/{produk}', [ProdukQrController::class, 'update'])->name('admin.produk_qr.update');
 
     /* DELETE */
+    Route::post('/produk-qr/bulk-delete', [ProdukQrController::class, 'bulkDestroy'])->name('admin.produk_qr.bulk_destroy');
     Route::delete('/produk-qr/{produk}', [ProdukQrController::class, 'destroy'])->name('admin.produk_qr.destroy');
 
     /* IMPORT EXCEL */
@@ -82,6 +82,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     // Route::post('/produk-qr/{id}/generate',[ProdukQrController::class, 'generateQr'])->name('admin.produk_qr.generate');
 
+    Route::get('/produk-qr/data', [ProdukQrController::class, 'data'])->name('admin.produk_qr.data');
 
 });
 
@@ -104,12 +105,18 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
        #buat api country sendiri
     Route::get('/api/countries', [CountryController::class, 'index']);
-    
+
     Route::get('/api/indo/provinces', function () {
         return Http::get(
             'https://emsifa.github.io/api-wilayah-indonesia/api/provinces.json'
         )->json();
     });
+    Route::get('/api/indo/provinces', function () {
+        return Http::get(
+            'https://emsifa.github.io/api-wilayah-indonesia/api/provinces.json'
+        )->json();
+    });
+    
 
     Route::get('/api/indo/regencies/{id}', function ($id) {
         return Http::get(
@@ -128,6 +135,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
             "https://emsifa.github.io/api-wilayah-indonesia/api/villages/{$id}.json"
         )->json();
     });
+
 
 require __DIR__.'/auth.php';
 
