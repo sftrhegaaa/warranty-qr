@@ -55,6 +55,10 @@
 
 
 
+        <button type="button" id="bulkDeleteBtn" class="btn btn-danger btn-sm me-2" disabled onclick="bulkDelete()">
+            <i class="fa fa-trash" aria-hidden="true"></i> Hapus Terpilih (<span id="selectedCount">0</span>)
+        </button>
+
         <a href="{{ route('admin.produk_qr.create') }}" class="btn btn-primary btn-sm">
             + Tambah Produk
         </a>
@@ -66,6 +70,9 @@
                 <table id="usersTable" class="table table-bordered table-striped  align-middle text-center">
                     <thead class="table-dark">
                         <tr>
+                            <th class="text-center" width="40">
+                                <input type="checkbox" class="form-check-input" id="checkAll" title="Pilih semua di halaman ini">
+                            </th>
                             <th class="text-center">No</th>
                             <th class="text-center">Kode Barang</th>
                             <th class="text-center">Nama Produk</th>
@@ -78,60 +85,6 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($produk as $p)
-                        <tr>
-                            <td class="text-center">{{ $loop->iteration }}.</td>
-                            <td class="text-center">{{ $p->kode_barang }}</td>
-                            <td class="text-center">{{ $p->nama_produk }}</td>
-                            <td class="text-center">{{ $p->warna }}</td>
-                            <td class="text-center">{{ $p->nama_toko }}</td>
-                            <td>
-                                {{-- {!! QrCode::size(50)->generate($p->qr) !!} --}}
-                                <div class="mt-2 small fw-bold">
-                                    {{ $p->kode_barang }}
-                                </div>
-                            </td>
-                            <td class="text-center">
-                                 <a
-                                    href="{{ route('admin.produk_qr.svg', $p->id) }}"
-                                    class="btn btn-outline-primary btn-sm d-block px-2 py-1" style="font-size:11px">
-                                    Download QR
-                                </a>
-                                <br>
-                                 <a
-                                    href="{{ route('admin.stiker.download', $p->kode_barang) }}"
-                                    class="btn btn-outline-primary btn-sm d-block px-2 py-1" style="font-size:11px">
-                                    Download Stiker
-                                </a>
-                            </td>
-
-
-                            <td>
-                                <span class="badge bg-success">
-                                    {{ $p->status ?? 'active' }}
-                                </span>
-                            </td>
-                            <td class="text-center">
-                                <a href="{{ route('admin.produk_qr.edit', $p->id) }}"
-                                class="btn btn-warning btn-sm">
-                                    Edit
-                                </a>
-
-                                <form action="{{ route('admin.produk_qr.destroy', $p->id) }}"
-                                    method="POST"
-                                    class="d-inline"
-                                    onsubmit="return confirm('Yakin hapus produk ini?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-danger btn-sm">
-                                        Hapus
-                                    </button>
-                                </form>
-                            </td>
-
-                        </tr>
-                        
-                        @endforeach
                     </tbody>
                 </table>
             </div>
@@ -149,9 +102,26 @@ $(document).ready(function () {
         searching: true,
         ordering: false,
         info: true,
+        processing: true,
+        serverSide: true,
+        searchDelay: 500,
+        ajax: "{{ route('admin.produk_qr.data') }}",
+        columns: [
+            { data: 'checkbox', searchable: false, className: 'text-center' },
+            { data: 'DT_RowIndex', searchable: false, className: 'text-center' },
+            { data: 'kode_barang', className: 'text-center' },
+            { data: 'nama_produk', className: 'text-center' },
+            { data: 'warna', className: 'text-center' },
+            { data: 'nama_toko', className: 'text-center', defaultContent: '' },
+            { data: 'qr_label', searchable: false },
+            { data: 'download', searchable: false, className: 'text-center' },
+            { data: 'status_badge', searchable: false },
+            { data: 'aksi', searchable: false, className: 'text-center' },
+        ],
         lengthMenu: [5, 10, 25, 50, 100],
         pageLength: 10,
         language: {
+            processing: "Memuat data...",
             search: "Cari:",
             lengthMenu: "Tampilkan _MENU_ data",
             info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
@@ -165,6 +135,82 @@ $(document).ready(function () {
         }
     });
 });
+</script>
+<script>
+// ===== BULK DELETE =====
+const selectedIds = new Set();
+
+function refreshBulkUI() {
+    $('#selectedCount').text(selectedIds.size);
+    $('#bulkDeleteBtn').prop('disabled', selectedIds.size === 0);
+
+    // status checkbox "pilih semua" mengikuti baris di halaman aktif
+    const $rows = $('#usersTable tbody .row-check');
+    const checked = $rows.filter(':checked').length;
+    $('#checkAll')
+        .prop('checked', $rows.length > 0 && checked === $rows.length)
+        .prop('indeterminate', checked > 0 && checked < $rows.length);
+}
+
+$(document).on('change', '#usersTable .row-check', function () {
+    const id = this.value;
+    this.checked ? selectedIds.add(id) : selectedIds.delete(id);
+    refreshBulkUI();
+});
+
+$(document).on('change', '#checkAll', function () {
+    const isChecked = this.checked;
+    $('#usersTable tbody .row-check').each(function () {
+        this.checked = isChecked;
+        isChecked ? selectedIds.add(this.value) : selectedIds.delete(this.value);
+    });
+    refreshBulkUI();
+});
+
+// saat pindah halaman / search, sinkronkan checkbox dengan pilihan yang tersimpan
+$(document).on('draw.dt', '#usersTable', function () {
+    $('#usersTable tbody .row-check').each(function () {
+        this.checked = selectedIds.has(this.value);
+    });
+    refreshBulkUI();
+});
+
+async function bulkDelete() {
+    if (selectedIds.size === 0) return;
+
+    if (!confirm(`Yakin hapus ${selectedIds.size} produk terpilih?`)) {
+        return;
+    }
+
+    const btn = document.getElementById('bulkDeleteBtn');
+    btn.disabled = true;
+
+    try {
+        const response = await fetch("{{ route('admin.produk_qr.bulk_destroy') }}", {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+            },
+            body: JSON.stringify({ ids: Array.from(selectedIds).map(Number) })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(result.message || 'Gagal menghapus data');
+            btn.disabled = false;
+            return;
+        }
+
+        window.location.reload();
+    } catch (e) {
+        alert('Terjadi kesalahan: ' + e.message);
+        btn.disabled = false;
+    }
+}
 </script>
 <script>
    async function uploadData() {
@@ -184,7 +230,7 @@ $(document).ready(function () {
         const workbook = XLSX.read(data, { type: 'array' });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         let jsonData = XLSX.utils.sheet_to_json(sheet);
-
+        console.log('Data Excel:', jsonData);
         const chunkSize = 20;
 
         let startId = null;
@@ -248,55 +294,5 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 </script>
 
-{{-- <script>
-    async function uploadData() {
 
-    const file = document.getElementById('fileInput').files[0];
-
-    if (!file) {
-        alert('Pilih file dulu');
-        return;
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = async function(e) {
-
-        const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-
-        let jsonData = XLSX.utils.sheet_to_json(sheet);
-
-        const chunkSize = 20;
-
-        console.log("TOTAL DATA:", jsonData.length);
-        console.log(jsonData[0]);
-
-        for (let i = 0; i < jsonData.length; i += chunkSize) {
-
-            const batch = jsonData.slice(i, i + chunkSize);
-
-            const response = await fetch("{{ route('admin.produk_qr.import_batch') }}", {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                     credentials: 'same-origin', // pastikan cookie dikirim
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                },
-                body: JSON.stringify({ data: batch })
-            });
-
-             console.log("Batch terkirim:", i);
-        }
-
-        alert("Import selesai");
-        window.location.reload();
-    };
-
-    reader.readAsArrayBuffer(file);
-}
-
-
-</script> --}}
 @endpush

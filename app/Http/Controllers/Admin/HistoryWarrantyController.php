@@ -58,12 +58,25 @@ class HistoryWarrantyController extends Controller
         ->make(true);
     }
 
-    private function getGaransiBulan($warranty)
-    {
-        $kode = strtoupper($warranty->produk->kode_barang ?? '');
+    
+private function getGaransiBulan($warranty)
+{
+    $produk = $warranty->produk;
 
-        // kalau ada kata RGB → 3 bulan
-        return str_contains($kode, 'RGB') ? 3 : 6;
+    if (!$produk) {
+        return 6;
     }
+
+    // Ambil garansi fleksibel dari produk QR
+    if ($produk->garansi_bulan !== null) {
+        return (int) $produk->garansi_bulan;
+    }
+
+    // Fallback untuk data lama
+    $kode = strtoupper($produk->kode_barang ?? '');
+
+    return str_contains($kode, 'RGB') ? 3 : 6;
+}
+
 
 }

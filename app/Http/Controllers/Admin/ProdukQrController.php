@@ -18,14 +18,57 @@ class ProdukQrController extends Controller
 {
     public function index(Request $request)
     {
-        $produk = ProdukQrLog::orderBy('id', 'desc')->get();
         $lastId = $request->query('last_id');
 
         $start = $request->query('start');
         $end   = $request->query('end');
 
+        // Data tabel diambil lewat AJAX (server-side) di method data()
+        return view('admin.produk-qr.index', compact('lastId', 'start', 'end'));
+    }
 
-        return view('admin.produk-qr.index', compact('produk', 'lastId', 'start', 'end'));
+    // Server-side DataTables: hanya ambil data per halaman, bukan seluruh tabel
+    public function data()
+    {
+        $query = ProdukQrLog::query()
+            ->select('produk_qr_log.*')
+            ->withExists('warranties as is_scanned')
+            ->orderBy('id', 'desc');
+
+        return DataTables::eloquent($query)
+            ->addIndexColumn()
+            ->addColumn('checkbox', function ($p) {
+                return $p->is_scanned
+                    ? '<input type="checkbox" class="form-check-input" disabled title="QR sudah di-scan customer, tidak bisa dihapus">'
+                    : '<input type="checkbox" class="form-check-input row-check" value="' . $p->id . '">';
+            })
+            ->addColumn('qr_label', function ($p) {
+                return '<div class="mt-2 small fw-bold">' . e($p->kode_barang) . '</div>';
+            })
+            ->addColumn('download', function ($p) {
+                return '<a href="' . route('admin.produk_qr.svg', $p->id) . '" class="btn btn-outline-primary btn-sm d-block px-2 py-1" style="font-size:11px">Download QR</a><br>'
+                    . '<a href="' . route('admin.stiker.download', $p->kode_barang) . '" class="btn btn-outline-primary btn-sm d-block px-2 py-1" style="font-size:11px">Download Stiker</a>';
+            })
+            ->addColumn('status_badge', function ($p) {
+                $html = '<span class="badge bg-success">' . e($p->status ?? 'active') . '</span>';
+                if ($p->is_scanned) {
+                    $html .= '<br><span class="badge bg-info text-dark mt-1">Sudah di-scan</span>';
+                }
+                return $html;
+            })
+            ->addColumn('aksi', function ($p) {
+                $html = '<a href="' . route('admin.produk_qr.edit', $p->id) . '" class="btn btn-warning btn-sm">Edit</a> ';
+                if ($p->is_scanned) {
+                    $html .= '<button class="btn btn-danger btn-sm" disabled title="QR sudah di-scan customer, tidak bisa dihapus">Hapus</button>';
+                } else {
+                    $html .= '<form action="' . route('admin.produk_qr.destroy', $p->id) . '" method="POST" class="d-inline" onsubmit="return confirm(\'Yakin hapus produk ini?\')">'
+                        . csrf_field() . method_field('DELETE')
+                        . '<button class="btn btn-danger btn-sm">Hapus</button></form>';
+                }
+                return $html;
+            })
+            ->rawColumns(['checkbox', 'qr_label', 'download', 'status_badge', 'aksi'])
+            ->toJson();
     }
 
      public function create()
@@ -104,10 +147,55 @@ class ProdukQrController extends Controller
     }
     public function destroy(ProdukQrLog $produk)
     {
+        // QR yang sudah di-scan (sudah ada data warranty customer) tidak boleh dihapus
+        if ($produk->warranties()->exists()) {
+            return redirect()->route('admin.produk_qr.index')
+                ->with('error', 'Produk tidak bisa dihapus karena QR sudah di-scan customer.');
+        }
+
         $produk->delete();
 
         return redirect()->route('admin.produk_qr.index')
             ->with('success', 'Produk berhasil dihapus');
+    }
+
+    public function bulkDestroy(Request $request)
+    {
+        $validated = $request->validate([
+            'ids'   => 'required|array|min:1',
+            'ids.*' => 'integer|exists:produk_qr_log,id',
+        ]);
+
+        // hanya produk yang QR-nya BELUM di-scan (belum ada data warranty)
+        $produk = ProdukQrLog::whereIn('id', $validated['ids'])
+            ->whereDoesntHave('warranties')
+            ->get();
+
+        $skipped = count(array_unique($validated['ids'])) - $produk->count();
+
+        // hapus file QR/stiker yang tersimpan
+        $paths = $produk->pluck('qr_path')->filter()->all();
+        if ($paths) {
+            Storage::disk('public')->delete($paths);
+        }
+
+        $deleted = $produk->isEmpty()
+            ? 0
+            : ProdukQrLog::whereIn('id', $produk->pluck('id'))
+                ->whereDoesntHave('warranties')
+                ->delete();
+
+        $message = "{$deleted} produk berhasil dihapus";
+        if ($skipped > 0) {
+            $message .= ", {$skipped} produk dilewati karena QR sudah di-scan customer";
+        }
+
+        if ($request->expectsJson()) {
+            session()->flash('success', $message);
+            return response()->json(['success' => true, 'deleted' => $deleted]);
+        }
+
+        return redirect()->route('admin.produk_qr.index')->with('success', $message);
     }
 
 
@@ -262,109 +350,21 @@ class ProdukQrController extends Controller
 }
 
 
-    // public function downloadA4Pdf1($lastId)
-    // {
-
-    //     $data = ProdukQrLog::where('id', '>', $lastId)->get();
-
-
-    //     if ($data->isEmpty()) {
-    //         return back()->with('error', 'Data tidak ditemukan.');
-    //     }
-
-        
-    //     foreach ($data as $item) {
-
-    //         $filename = "stiker-{$item->kode_barang}.png";
-    //         $path = "qr/" . $filename;
-
-    //         // 🔥 cek kalau belum ada file
-    //         if (!Storage::disk('public')->exists($path)) {
-
-    //             Storage::disk('public')->makeDirectory('qr');
-
-    //             $png = QrCode::format('png')
-    //                 ->size(300)
-    //                 ->margin(1)
-    //                 ->generate(url('/warranty/' . $item->kode_barang));
-
-    //             Storage::disk('public')->put($path, $png);
-
-    //             $item->update([
-    //                 'qr_path' => $path
-    //             ]);
-    //         }
-    //     }
-
-    //     $pdf = PDF::loadView('admin.produk-qr.stiker-a4', [
-    //         'stickers' => $data
-    //     ])->setPaper('a4', 'portrait');
-
-    //     return $pdf->download('STIKER-A4.pdf');
-    // }
-
-
-//  public function importBatch(Request $request)
-// {
-//     try {
-
-//         $rows = $request->input('data');
-
-//         if (!$rows) {
-//             return response()->json(['success' => false]);
-//         }
-
-//         foreach ($rows as $row) {
-
-//             $namaLengkap = strtoupper(trim($row['nama_produk'] ?? ''));
-//             if (!$namaLengkap) continue;
-
-//             $parts = explode(' ', $namaLengkap);
-//             $warna = array_pop($parts);
-//             $namaProduk = implode(' ', $parts);
-
-//             $slug = strtoupper(Str::slug($namaProduk, '-'));
-
-//             // 🔥 Insert dulu tanpa kode_barang
-//             $produk = ProdukQrLog::create([
-//                 'kode_barang' => 'TEMP',
-//                 'nama_produk' => $namaProduk,
-//                 'warna'       => $warna,
-//                 'qr'          => '',
-//                 'status'      => 'active',
-//             ]);
-
-//             // 🔥 Pakai ID sebagai nomor unik
-//             $kodeBarang = "JPA-{$slug}-{$warna}-{$produk->id}";
-
-//             $produk->update([
-//                 'kode_barang' => $kodeBarang,
-//                 'qr' => url('/warranty/' . $kodeBarang),
-//             ]);
-//         }
-
-//         return response()->json(['success' => true]);
-
-//     } catch (\Throwable $e) {
-
-//         return response()->json([
-//             'success' => false,
-//             'error' => $e->getMessage()
-//         ]);
-//     }
-// }
 
 public function importBatch(Request $request)
 {
-     try {
+    try {
 
         $rows = $request->input('data');
 
-        if (!$rows) {
-            return response()->json(['success' => false]);
+        if (!$rows || !is_array($rows)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Data Excel kosong.'
+            ]);
         }
 
-        // 🔥 Ambil ID sebelum seluruh import dimulai
+        // Ambil ID sebelum import
         $startId = $request->input('start_id');
 
         if (!$startId) {
@@ -374,12 +374,36 @@ public function importBatch(Request $request)
         foreach ($rows as $row) {
 
             $namaLengkap = strtoupper(trim($row['nama_produk'] ?? ''));
+
             if (!$namaLengkap) continue;
 
+            // Ambil garansi dari Excel
+            $garansiBulan = $row['garansi_bulan'] ?? null;
+
+            // Jika Excel tidak mengisi garansi,
+            // gunakan aturan lama
+            if ($garansiBulan === null || $garansiBulan === '') {
+                $garansiBulan = str_contains($namaLengkap, 'RGB') ? 3 : 6;
+            }
+
+            // Validasi garansi
+            if (!is_numeric($garansiBulan) || (int) $garansiBulan < 1) {
+                throw new \Exception(
+                    "Garansi tidak valid untuk produk: {$namaLengkap}"
+                );
+            }
+
+            $garansiBulan = (int) $garansiBulan;
+
+            // Pisahkan nama produk dan warna
             $parts = explode(' ', $namaLengkap);
+
             $warna = array_pop($parts);
             $namaProduk = implode(' ', $parts);
+
             $slug = strtoupper(Str::slug($namaProduk, '-'));
+
+            // Cari nomor kode barang
             $existingNumbers = ProdukQrLog::pluck('kode_barang')
                 ->map(function ($kode) {
                     return (int) substr($kode, strrpos($kode, '-') + 1);
@@ -402,15 +426,17 @@ public function importBatch(Request $request)
                 $count
             );
 
+            // Simpan produk dan durasi garansi
             $produk = ProdukQrLog::create([
-                'kode_barang' => 'TEMP',
-                'nama_produk' => $namaProduk,
-                'warna'       => $warna,
-                'qr'          => '',
-                'status'      => 'active',
+                'kode_barang'   => 'TEMP',
+                'nama_produk'   => $namaProduk,
+                'warna'         => $warna,
+                'garansi_bulan' => $garansiBulan,
+                'qr'            => '',
+                'status'        => 'active',
             ]);
 
-
+            // Update kode barang dan URL QR
             $produk->update([
                 'kode_barang' => $kodeBarang,
                 'qr' => url('/warranty/' . $kodeBarang),
@@ -426,12 +452,14 @@ public function importBatch(Request $request)
         ]);
 
     } catch (\Throwable $e) {
+
         return response()->json([
             'success' => false,
             'error' => $e->getMessage()
         ]);
     }
 }
+
     public function importFinish( $start, $end)
     {
         
