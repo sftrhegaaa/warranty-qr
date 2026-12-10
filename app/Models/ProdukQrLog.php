@@ -21,6 +21,7 @@ class ProdukQrLog extends Model
         'owner_user_id',
         'activated_at',
         'expired_at',
+        'garansi_bulan',
     ];
 
     protected $casts = [
